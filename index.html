@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>반응속도 게임 🎯</title>
+  <style>
+    body { font-family:sans-serif; display:flex; justify-content:center; align-items:center; height:100vh; margin:0; background: linear-gradient(to bottom,#f8fafc,#f1f5f9);}
+    .game { background:#fff; padding:20px; border-radius:16px; box-shadow:0 4px 12px rgba(0,0,0,0.1); width:400px; text-align:center;}
+    .target { margin:16px 0; height:160px; border-radius:12px; display:flex; justify-content:center; align-items:center; cursor:pointer; font-size:18px; transition:all 0.2s; border:2px dashed #cbd5e1;}
+    .waiting { background:#fee2e2; border-color:#fca5a5;}
+    .ready { background:#4ade80; border-color:#16a34a; color:white; font-size:22px; font-weight:bold;}
+    .result { background:#dbeafe; border-color:#93c5fd;}
+    .tooSoon { background:#fef9c3; border-color:#facc15;}
+    button { margin:4px; padding:8px 16px; border-radius:8px; border:none; cursor:pointer; font-weight:bold;}
+    .start { background:#4f46e5; color:white;}
+    .reset { background:#e5e7eb;}
+    .copy { background:#bbf7d0;}
+    .stats { text-align:left; margin-top:16px; font-size:14px;}
+    .stats div { margin:4px 0;}
+  </style>
+</head>
+<body>
+  <div class="game">
+    <h1>반응속도 게임 🎯</h1>
+    <div id="target" class="target">준비되면 시작 버튼을 눌러주세요</div>
+    <div>
+      <button class="start" onclick="startRound()">시작</button>
+      <button class="reset" onclick="resetAll()">초기화</button>
+      <button class="copy" onclick="copyRecord()">기록 복사</button>
+    </div>
+    <div class="stats">
+      <div>최고 기록: <span id="best">--</span> ms</div>
+      <div>평균: <span id="avg">--</span> ms</div>
+      <div>최근 기록:</div>
+      <ol id="history"></ol>
+      <div>랭킹(최고 기록 상위 5명):</div>
+      <ol id="ranking"></ol>
+    </div>
+  </div>
+
+  <script>
+    let phase="idle", startTime=null, reactionTime=null, best=null, history=[];
+    let waitTimer, limitTimer;
+    const target = document.getElementById("target");
+    const bestEl = document.getElementById("best");
+    const avgEl = document.getElementById("avg");
+    const historyEl = document.getElementById("history");
+    const rankingEl = document.getElementById("ranking");
+
+    // 로컬 저장소에서 랭킹 불러오기
+    let ranking = JSON.parse(localStorage.getItem("reactionRanking")||"[]");
+
+    function startRound(){
+      clearTimeout(waitTimer); clearTimeout(limitTimer);
+      reactionTime=null;
+      target.className="target waiting";
+      target.textContent="초록색이 될 때까지 기다리세요...";
+      phase="waiting";
+      const delay=Math.floor(Math.random()*(3500-800))+800;
+      waitTimer=setTimeout(()=>{
+        phase="ready";
+        target.className="target ready";
+        target.textContent="지금 클릭!";
+        startTime=performance.now();
+        limitTimer=setTimeout(()=>{target.textContent="아직 안 눌렀어요!";},5000);
+      },delay);
+    }
+
+    function tooSoon(){
+      clearTimeout(waitTimer); clearTimeout(limitTimer);
+      phase="tooSoon";
+      target.className="target tooSoon";
+      target.textContent="너무 빨랐습니다! 다시 시도하세요.";
+    }
+
+    function recordReaction(){
+      const r=Math.round(performance.now()-startTime);
+      clearTimeout(limitTimer);
+      reactionTime=r;
+      phase="result";
+      target.className="target result";
+      target.textContent=`반응속도: ${r} ms`;
+
+      history.unshift(r); history=history.slice(0,30);
+      if(best===null||r<best) best=r;
+      updateStats();
+      updateRanking(r);
+    }
+
+    function updateStats(){
+      bestEl.textContent=best??"--";
+      avgEl.textContent=history.length?Math.round(history.reduce((a,b)=>a+b,0)/history.length):"--";
+      historyEl.innerHTML=history.map(h=>`<li>${h} ms</li>`).join("");
+    }
+
+    function updateRanking(newScore){
+      ranking.push(newScore);
+      ranking.sort((a,b)=>a-b); // 작은 값이 상위
+      ranking=ranking.slice(0,5); 
+      localStorage.setItem("reactionRanking",JSON.stringify(ranking));
+      rankingEl.innerHTML=ranking.map(r=>`<li>${r} ms</li>`).join("");
+    }
+
+    function resetAll(){
+      clearTimeout(waitTimer); clearTimeout(limitTimer);
+      phase="idle";
+      target.className="target";
+      target.textContent="준비되면 시작 버튼을 눌러주세요";
+      startTime=null; reactionTime=null; best=null; history=[];
+      updateStats();
+    }
+
+    function copyRecord(){
+      if(!history.length){alert("기록이 없습니다!"); return;}
+      const avg=Math.round(history.reduce((a,b)=>a+b,0)/history.length);
+      const text=`내 반응속도 기록: best=${best} ms, avg=${avg} ms, 최근=${history.join("ms, ")}ms`;
+      navigator.clipboard.writeText(text);
+      alert("기록이 복사되었습니다!");
+    }
+
+    // 초기 화면에 랭킹 표시
+    rankingEl.innerHTML=ranking.map(r=>`<li>${r} ms</li>`).join("");
+
+    target.addEventListener("click",()=>{
+      if(phase==="idle"||phase==="result"||phase==="tooSoon") startRound();
+      else if(phase==="waiting") tooSoon();
+      else if(phase==="ready") recordReaction();
+    });
+
+    window.addEventListener("keydown",e=>{
+      if(e.code==="Space"){e.preventDefault();
+        if(phase==="idle"||phase==="result"||phase==="tooSoon") startRound();
+        else if(phase==="waiting") tooSoon();
+        else if(phase==="ready") recordReaction();
+      }
+    });
+  </script>
+</body>
+</html>
